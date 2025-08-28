@@ -149,7 +149,7 @@ const FinancialInputForm = ({ onSubmit, isLoading }) => {
 };
 
 const WelcomeScreen = ({ onExampleClick }) => (
-    <div className="text-center my-auto">
+    <div className="text-center my-auto px-4">
         <h1 className="text-4xl font-bold text-white">StartMind</h1>
         <p className="mt-2 text-gray-300">Your AI-powered business plan generator.</p>
         <div className="mt-8 grid grid-cols-1 md:grid-cols-2 gap-4 max-w-2xl mx-auto">
@@ -321,7 +321,7 @@ const DashboardPage = ({ user }) => {
         const detailedPrompt = `Generate a comprehensive and professional business plan for the following idea: "${finalPrompt}". The plan should include the following sections in detail: 1. Executive Summary 2. Company Description 3. Market Analysis 4. Organization and Management 5. Products or Services 6. Marketing and Sales Strategy 7. Financial Projections. Use placeholders like '[Amount]' for all specific financial figures.`;
 
         const payload = { contents: currentChatHistory.concat({ role: "user", parts: [{ text: detailedPrompt }] }) };
-        const apiKey = process.env.REACT_APP_GEMINI_API_KEY; //Gemini API key
+        const apiKey = "AIzaSyAORSelxtEbbqupaxamdNLBsUa15jOQPmc"; // Your Gemini API key
         const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`;
 
         const response = await fetch(apiUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
@@ -368,7 +368,31 @@ const DashboardPage = ({ user }) => {
       }
   };
 
-  // UPDATED: handleExportPDF now includes a Table of Contents
+  const handleSwotAnalysis = async () => {
+    const businessPlanMessage = messages.find(msg => msg.isPlan && !msg.isTemplate);
+    if (!businessPlanMessage || !activeConversationId) return;
+
+    setIsLoading(true);
+    try {
+        const swotPrompt = `Based on the following business plan, please generate a detailed SWOT analysis. Identify the key Strengths, Weaknesses, Opportunities, and Threats.\n\nBusiness Plan:\n${businessPlanMessage.text}`;
+        const payload = { contents: [{ role: "user", parts: [{ text: swotPrompt }] }] };
+        const apiKey = "AIzaSyAORSelxtEbbqupaxamdNLBsUa15jOQPmc"; // Your Gemini API key
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`;
+
+        const response = await fetch(apiUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+        if (!response.ok) throw new Error(`API call failed: ${response.status}`);
+        const result = await response.json();
+        if (!result.candidates?.[0]?.content?.parts) throw new Error("Invalid API response");
+
+        await saveMessage({ text: result.candidates[0].content.parts[0].text, isUser: false, isPlan: true }, activeConversationId);
+    } catch (error) {
+        console.error("Error generating SWOT analysis:", error);
+        await saveMessage({ text: "Sorry, I had trouble generating the SWOT analysis.", isUser: false }, activeConversationId);
+    } finally {
+        setIsLoading(false);
+    }
+  };
+
   const handleExportPDF = () => {
     const businessPlanMessage = messages.find(msg => msg.isPlan && !msg.isTemplate);
     const conversation = conversations.find(c => c.id === activeConversationId);
@@ -453,18 +477,21 @@ const DashboardPage = ({ user }) => {
   };
 
   return (
-    <div className="flex h-screen bg-gray-900 text-gray-800">
+    <div className="flex h-screen bg-gray-900 text-gray-800 overflow-hidden">
       {/* Mobile Sidebar Toggle */}
-      <div className="sm:hidden absolute top-4 left-4 z-20">
+      <div className="sm:hidden absolute top-4 left-4 z-30">
           <button onClick={() => setSidebarOpen(!sidebarOpen)} className="p-2 rounded-md bg-gray-800 text-white">
               <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
               </svg>
           </button>
       </div>
+      
+      {/* Backdrop Overlay */}
+      {sidebarOpen && <div onClick={() => setSidebarOpen(false)} className="fixed inset-0 bg-black bg-opacity-50 z-10 sm:hidden"></div>}
 
       {/* Sidebar */}
-      <div className={`w-64 flex-shrink-0 flex-col bg-gray-800 p-4 flex transition-transform duration-300 ease-in-out ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'} sm:translate-x-0 sm:sticky sm:top-0 h-screen`}>
+      <div className={`w-64 flex-shrink-0 flex-col bg-gray-800 p-4 flex transition-transform duration-300 ease-in-out ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'} sm:translate-x-0 fixed sm:relative h-full z-20`}>
         <div className="font-bold text-2xl mb-6 text-white">StartMind</div>
         <button onClick={handleNewPlan} className="w-full text-left bg-indigo-600 hover:bg-indigo-700 text-white rounded-md p-3 transition-colors duration-200 mb-4 flex items-center space-x-2">
             <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M10 3a1 1 0 011 1v5h5a1 1 0 110 2h-5v5a1 1 0 11-2 0v-5H4a1 1 0 110-2h5V4a1 1 0 011-1z" clipRule="evenodd" /></svg>
@@ -521,7 +548,10 @@ const DashboardPage = ({ user }) => {
             />
             <div className="absolute bottom-3 right-3 flex items-center">
                 {messages.some(m => m.isPlan && !m.isTemplate) && (
-                    <button onClick={handleExportPDF} className="mr-2 bg-green-500 hover:bg-green-600 text-white font-bold py-2 px-3 rounded-lg transition-colors text-sm">PDF</button>
+                    <>
+                        <button onClick={handleSwotAnalysis} className="mr-2 bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-3 rounded-lg transition-colors text-sm">SWOT</button>
+                        <button onClick={handleExportPDF} className="mr-2 bg-green-500 hover:bg-green-600 text-white font-bold py-2 px-3 rounded-lg transition-colors text-sm">PDF</button>
+                    </>
                 )}
                 <button
                   onClick={() => handleGenerate()}
